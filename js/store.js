@@ -3,7 +3,7 @@
   const TV = (globalThis.TV = globalThis.TV || {});
   const PREFIX = 'toeicVocab.';
   const DEFAULT_SETTINGS = {
-    accent: 'en-US', voices: {}, rate: 1, autoplay: true, direction: 'en', newPerDay: 50,
+    builtin: 0, accent: 'en-US', voices: {}, rate: 1, autoplay: true, direction: 'en', newPerDay: 50,
     filter: { from: '', to: '', pos: '', weak: false }, quizType: 'en2ja', quizCount: 10,
   };
   const state = { words: [], records: {}, days: {}, settings: { ...DEFAULT_SETTINGS } };
@@ -30,11 +30,18 @@
     state.days = read('days', {});
     const s = read('settings', {});
     state.settings = { ...DEFAULT_SETTINGS, ...s, filter: { ...DEFAULT_SETTINGS.filter, ...s.filter }, voices: { ...s.voices } };
-    if (words) state.words = words;
-    else {
-      state.words = TV.sampleWords();
-      save('words');
-    }
+    state.words = words || TV.sampleWords();
+    const pending = TV.BUILTIN_CSV && state.settings.builtin < TV.BUILTIN_VERSION;
+    if (pending && TV.csv.wantsBuiltin(state.words, TV.BUILTIN_CSV)) addBuiltin();
+    else if (!words) save('words');
+  }
+
+  function addBuiltin() {
+    const r = TV.csv.mergeBuiltin(state.words, state.records, TV.BUILTIN_CSV);
+    state.words = r.words;
+    state.settings.builtin = TV.BUILTIN_VERSION;
+    save('words', 'settings');
+    return r.added;
   }
 
   // 保存できなければ false（容量不足・プライベートブラウズなど）
@@ -62,5 +69,5 @@
     save('records', 'days');
   }
 
-  TV.store = { state, load, save, recordAnswer, PREFIX };
+  TV.store = { state, load, save, addBuiltin, recordAnswer, PREFIX };
 })();

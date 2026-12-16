@@ -149,6 +149,39 @@
     return { words, records, days, added, updated, dupNos, skipped: data.skipped };
   }
 
+  // 内蔵の単語集を加える。同じ単語がすでにあれば、内容も学習記録もそのまま残す
+  function mergeBuiltin(words, records, builtinCSV) {
+    const items = readWords(builtinCSV).items.map((i) => i.fields);
+    const have = new Map(words.map((w) => [TV.lc(w.word), w]));
+    const out = [], used = new Set();
+    let added = 0;
+    for (const f of items) {
+      const w = have.get(TV.lc(f.word));
+      if (!w) {
+        out.push({ id: TV.newId(), ...emptyWord(), ...f });
+        added++;
+      } else if (w.sample) {
+        const { sample, ...rest } = w; // サンプルは単語集の内容に置き換える（記録は id でつながったまま）
+        out.push({ ...rest, ...f });
+        used.add(w.id);
+      }
+    }
+    // 単語集にないサンプルは、学習済みのものだけを番号なしで残す
+    const kept = words.filter((w) => !used.has(w.id) && (!w.sample || records[w.id])).map((w) => {
+      if (!w.sample) return w;
+      const { sample, ...rest } = w;
+      return { ...rest, no: null };
+    });
+    return { words: [...kept, ...out], added };
+  }
+  // 自動で加えてよい状態か：サンプルだけ、または内蔵の単語集をすでに使っている（自分の単語だけの人には勝手に足さない）
+  function wantsBuiltin(words, builtinCSV) {
+    if (!words.length) return false;
+    if (words.every((w) => w.sample)) return true;
+    const phrases = new Set(readWords(builtinCSV).items.map((i) => i.fields.phrase));
+    return words.some((w) => !w.sample && w.phrase && phrases.has(w.phrase));
+  }
+
   function exportCSV(state, withRecords) {
     const cols = withRecords ? [...ALL_WORD_COLS, ...REC_COLS] : ALL_WORD_COLS;
     const rows = [cols];
@@ -170,5 +203,5 @@
     return stringify(rows);
   }
 
-  TV.csv = { WORD_COLS, ALL_WORD_COLS, parse, stringify, decode, readWords, plan, exportCSV, emptyWord };
+  TV.csv = { WORD_COLS, ALL_WORD_COLS, parse, stringify, decode, readWords, plan, mergeBuiltin, wantsBuiltin, exportCSV, emptyWord };
 })();

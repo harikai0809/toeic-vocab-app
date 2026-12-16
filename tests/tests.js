@@ -62,6 +62,31 @@ test('7日連続クエスト：7日ごとに♦️1個、途切れても獲得�
   eq(q({ ...run(back(20), 7), ...run(back(1), 2) }), [1, 2, false]); // 途切れたあと
   eq(q({ ...run(back(9), 3), ...run(back(5), 4) }), [0, 0, false]); // 3日＋4日は合算しない
 });
+test('内蔵の単語集：1000語を読め、番号と単語に重複がない', () => {
+  const { items, skipped } = csv.readWords(TV.BUILTIN_CSV);
+  eq([items.length, skipped.length, new Set(items.map((i) => TV.lc(i.fields.word))).size], [1000, 0, 1000]);
+  ok(items.every((i, n) => i.fields.no === n + 1 && i.fields.meaning && i.fields.phrase), '番号・意味・例文');
+});
+test('内蔵の単語集：サンプルだけの端末は1000語になり、学習記録が残る', () => {
+  const words = TV.sampleWords();
+  const id = (t) => words.find((w) => w.word === t).id;
+  const rec = { [id('negotiate')]: { box: 4 }, [id('budget')]: { box: 1 } };
+  ok(csv.wantsBuiltin(words, TV.BUILTIN_CSV));
+  const r = csv.mergeBuiltin(words, rec, TV.BUILTIN_CSV).words;
+  const n = r.filter((w) => w.word === 'negotiate');
+  eq([r.length, n.length, n[0].id, n[0].note !== 'サンプル'], [1001, 1, id('negotiate'), true]);
+  eq(r.filter((w) => w.no == null).map((w) => w.word), ['budget']);
+  ok(!r.some((w) => w.sample));
+});
+test('内蔵の単語集：足りない単語だけを加え、編集した内容は変えない。自分の単語だけなら自動で足さない', () => {
+  const first = csv.readWords(TV.BUILTIN_CSV).items.slice(0, 800).map((i) => W(i.fields));
+  first[0].meaning = '自分の訳';
+  ok(csv.wantsBuiltin(first, TV.BUILTIN_CSV));
+  const r = csv.mergeBuiltin(first, {}, TV.BUILTIN_CSV);
+  eq([r.added, r.words.length, r.words[0].meaning], [200, 1000, '自分の訳']);
+  ok(!csv.wantsBuiltin([W({ word: 'negotiate', phrase: 'my own phrase' })], TV.BUILTIN_CSV));
+  ok(!csv.wantsBuiltin([], TV.BUILTIN_CSV));
+});
 test('番号：4桁で表示する', () => {
   eq([TV.no(1), TV.no(800), TV.no(12345), TV.no(null)], ['0001', '0800', '12345', '']);
 });

@@ -66,7 +66,6 @@
     const n = q.due.length + q.fresh.length;
     const weak = state.words.filter((w) => srs.isWeak(state.records[w.id])).length;
     const need = Math.max(0, Math.ceil(GOAL * s.total - 1e-9) - s.mastered);
-    const onlySample = s.total > 0 && state.words.every((w) => w.sample);
     const done = state.days[today]?.count || 0;
 
     render(`
@@ -82,7 +81,6 @@
         <div class="goalbar" role="img" aria-label="定着率${pct(s.rate)}%、目標95%"><i style="width:${s.rate * 100}%"></i><em><span>目標95%</span></em></div>
         <p class="sub">${s.mastered} / ${s.total}語を覚えた。${s.total ? (need ? `目標まであと${need}語` : '目標を達成しています') : ''}</p>
       </section>
-      ${onlySample ? `<section class="note"><p>いまはサンプル${s.total}語が入っています。自分の単語を取り込むと、サンプルと入れ替えられます。</p><button class="btn" data-act="tab" data-tab="words">単語を取り込む</button></section>` : ''}
       <section>
         <h2>番号ごとの定着率</h2>
         <p class="legend"><span class="k m">覚えた</span><span class="k l">学習中</span><span class="k f">未学習</span></p>
@@ -414,6 +412,7 @@
     render(`
       <header class="top"><h1>単語</h1></header>
       <section class="tools"><button class="btn" data-act="import">CSVを取り込む</button><button class="btn" data-act="export-menu">書き出す</button></section>
+      ${TV.BUILTIN_CSV && state.settings.builtin < TV.BUILTIN_VERSION ? '<button class="btn wide" data-act="add-builtin">内蔵の単語集を追加</button>' : ''}
       <input type="search" id="search" placeholder="単語・意味・番号で検索" aria-label="単語を検索" value="${esc(search)}">
       <div id="rows">${rows()}</div>
       <div class="dock"><button class="btn primary" data-act="edit" data-id="">単語を追加</button></div>`);
@@ -600,6 +599,11 @@
     tab: (b) => go(b.dataset.tab),
     speak: (b) => speech.speak(b.dataset.text),
     'save-audio': saveAudio,
+    'add-builtin': () => {
+      const n = store.addBuiltin();
+      wordList();
+      toast(`${n}語を追加しました。`);
+    },
     'start-today': () => {
       const q = srs.todayQueue(state, TV.today());
       startCards([...q.due, ...q.fresh]);
@@ -716,6 +720,7 @@
   let openedOn = TV.today();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return speech.stop();
+    navigator.serviceWorker?.getRegistration?.().then((r) => r?.update()).catch(() => {}); // 開き直したときに新しい版を確かめる
     if (openedOn !== TV.today()) {
       openedOn = TV.today();
       if (tab === 'home' && !card && !qz) home();
@@ -725,5 +730,13 @@
 
   store.load();
   home();
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(console.error);
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    // 新しい版の準備ができたら読み込み直す（学習や編集の途中では行わない）
+    let had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (had && !card && !qz && !pending && !$('#edit')) location.reload();
+      had = true;
+    });
+    navigator.serviceWorker.register('sw.js').catch(console.error);
+  }
 })();

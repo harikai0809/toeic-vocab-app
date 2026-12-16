@@ -1,11 +1,11 @@
 // オフライン対応。ファイルを変更したら VERSION の数字を上げると、次回の起動時に更新される
 const PREFIX = 'toeic-vocab-';
-const VERSION = PREFIX + 'v4';
+const VERSION = PREFIX + 'v5';
 // 音声は容量が大きいので別に保存し、アプリの更新では消さない。音声を作り直したら js/app.js と合わせて数字を上げる
 const AUDIO = 'toeic-audio-v1';
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
-  'js/util.js', 'js/srs.js', 'js/csv.js', 'js/sample.js', 'js/store.js', 'js/audio-index.js', 'js/speech.js', 'js/quiz.js', 'js/app.js',
+  'js/util.js', 'js/srs.js', 'js/csv.js', 'js/sample.js', 'js/words.js', 'js/store.js', 'js/audio-index.js', 'js/speech.js', 'js/quiz.js', 'js/app.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 self.addEventListener('install', (e) => {
