@@ -1,0 +1,7 @@
+# 単語データは公開しない（書籍をもとに入力した内容や学習記録を含むため）
+*.csv
+*.tsv
+*.xlsx
+.DS_Store
+.claude/
+.cc-writes/
