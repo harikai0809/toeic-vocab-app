@@ -67,6 +67,7 @@
     const weak = state.words.filter((w) => srs.isWeak(state.records[w.id])).length;
     const need = Math.max(0, Math.ceil(GOAL * s.total - 1e-9) - s.mastered);
     const done = state.days[today]?.count || 0;
+    const tq = todayQuiz();
 
     render(`
       <header class="top"><h1>英単語マスター</h1><p class="streak"><b>${srs.streakDays(state.days, today)}</b>日連続</p></header>
@@ -94,11 +95,21 @@
         <p class="sub">範囲を押すと、その範囲だけをカードで学習できます。</p>
       </section>
       <div class="dock">
-        ${weak ? `<button class="btn" data-act="start-weak">苦手 ${weak}語</button>` : ''}
-        <button class="btn primary" data-act="start-today" ${n ? '' : 'disabled'}>${n ? `今日の学習 ${n}語` : '今日の分は完了'}</button>
+        ${weak ? `<button class="btn two" data-act="start-weak"><span>苦手</span><small>${weak}語</small></button>` : ''}
+        ${n ? `<button class="btn two" data-act="start-today"><span>カード</span><small>${n}語</small></button>` : ''}
+        <button class="btn primary two" data-act="quiz-today" ${tq.words.length ? '' : 'disabled'}><span>${tq.today ? '今日のクイズ' : 'クイズ'}</span><small>${tq.words.length}問</small></button>
       </div>`);
   }
 
+  // ホームからすぐ始めるクイズ：今日の分（復習＋新しい単語）から出す。今日の分が終わっていれば全体から出す
+  function todayQuiz() {
+    const today = TV.today();
+    const type = quiz.isRelated(state.settings.quizType) || (state.settings.quizType === 'listen' && !speech.supported) ? 'en2ja' : state.settings.quizType;
+    const q = srs.todayQueue(state, today);
+    const mine = [...q.due, ...q.fresh].filter((w) => quiz.usable(w, type));
+    const pool = mine.length ? mine : state.words.filter((w) => quiz.usable(w, type));
+    return { type, today: mine.length > 0, words: srs.quizOrder(pool, state.records, state.seen, today, state.settings.quizCount) };
+  }
   function questCard(today) {
     const q = srs.quest(state.days, today);
     const left = q.goal - q.filled;
@@ -548,8 +559,8 @@
     return `${!voice ? '<p class="sub">英語の音声を準備中です。再生されない場合は、端末の設定で英語の音声を追加してください。</p>' : speech.hasAccent(accent) ? '' : `<p class="sub">この端末には${country}英語の音声がないため、ほかの英語の声で代用します。</p>`}${select}
       ${!voice || speech.isSmooth(voice) ? '' : `<p class="note">この声は簡易版のため、機械的に聞こえます。${name ? '「内蔵」の声を選ぶと滑らかになります。' : '滑らかな内蔵の声は、アメリカとイギリスで使えます。'}</p>`}`;
   }
-  // 登録中の単語と例文のうち、内蔵の音声があるもの
-  const audioUrls = (accent) => [...new Set(state.words.flatMap((w) => [w.word, w.phrase]).map((t) => speech.audioUrl(t, accent)).filter(Boolean))];
+  // 登録中の単語・例文・派生語・類義語のうち、内蔵の音声があるもの
+  const audioUrls = (accent) => [...new Set(state.words.flatMap((w) => [w.word, w.phrase, ...TV.parseForms(w.derivatives).map((f) => f.word), ...TV.parseForms(w.synonyms).map((f) => f.word)]).map((t) => speech.audioUrl(t, accent)).filter(Boolean))];
   async function saveAudio(b) {
     const label = b.textContent;
     const urls = audioUrls(state.settings.accent);
@@ -609,6 +620,10 @@
     'start-today': () => {
       const q = srs.todayQueue(state, TV.today());
       startCards([...q.due, ...q.fresh]);
+    },
+    'quiz-today': () => {
+      const t = todayQuiz();
+      startQuiz(t.words, t.type);
     },
     'start-weak': () => startCards(srs.prioritize(state.words.filter((w) => srs.isWeak(state.records[w.id])), state.records, TV.today())),
     range: (b) => {
