@@ -6,7 +6,7 @@
     builtin: 0, accent: 'en-US', voices: {}, rate: 1, autoplay: true, direction: 'en', newPerDay: 50,
     filter: { from: '', to: '', pos: '', weak: false }, quizType: 'en2ja', quizCount: 10,
   };
-  const state = { words: [], records: {}, days: {}, settings: { ...DEFAULT_SETTINGS } };
+  const state = { words: [], records: {}, days: {}, seen: {}, settings: { ...DEFAULT_SETTINGS } };
 
   function read(key, fallback) {
     let raw = null;
@@ -28,6 +28,7 @@
     const words = read('words', null);
     state.records = read('records', {});
     state.days = read('days', {});
+    state.seen = read('seen', {}); // クイズで最後に出題した時刻
     const s = read('settings', {});
     state.settings = { ...DEFAULT_SETTINGS, ...s, filter: { ...DEFAULT_SETTINGS.filter, ...s.filter }, voices: { ...s.voices } };
     state.words = words || TV.sampleWords();

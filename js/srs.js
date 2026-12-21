@@ -64,6 +64,19 @@
     });
   }
 
+  // クイズの出題：最近出していない単語から選ぶ。seen は 単語id → 最後に出題した時刻
+  // 約3割は復習（復習日が来た語・苦手な語）を先に回すが、直近5回分に出した語は復習でも選ばない
+  const REVIEW_SHARE = 0.3, REVIEW_GAP = 5;
+  function quizOrder(words, records, seen, today, count) {
+    const sorted = TV.shuffle(words).sort((a, b) => (seen[a.id] || 0) - (seen[b.id] || 0));
+    const needs = (w) => isDue(records[w.id], today) || isWeak(records[w.id]);
+    const old = sorted.slice(0, Math.max(count, sorted.length - REVIEW_GAP * count));
+    const review = old.filter(needs).slice(0, Math.round(count * REVIEW_SHARE));
+    const picked = new Set(review);
+    const rest = sorted.filter((w) => !picked.has(w)).slice(0, count - review.length);
+    return TV.shuffle([...review, ...rest]);
+  }
+
   // 「今日の学習」：復習日が来た語をすべて（弱い箱から）＋未学習を1日の上限まで番号順に
   function todayQueue(state, today) {
     const due = [], fresh = [];
@@ -131,5 +144,5 @@
       }));
   }
 
-  TV.srs = { INTERVAL, blank, grade, isNew, isDue, isMastered, isWeak, prioritize, todayQueue, streakDays, quest, summarize, byRange };
+  TV.srs = { INTERVAL, blank, grade, isNew, isDue, isMastered, isWeak, prioritize, quizOrder, todayQueue, streakDays, quest, summarize, byRange };
 })();

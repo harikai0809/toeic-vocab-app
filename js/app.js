@@ -373,6 +373,8 @@
     const { q, item } = qz;
     const ok = !!q.options[i].correct;
     store.recordAnswer(q.id, ok ? 'good' : 'bad', 'quiz', !quiz.isRelated(qz.type));
+    state.seen[q.id] = Date.now();
+    store.save('seen');
     if (!item.retry) {
       if (ok) qz.right++;
       else qz.wrong.push(q.id);
@@ -619,7 +621,7 @@
     grade: (b) => gradeCard(b.dataset.g),
     undo,
     quit: () => go(tab),
-    'start-quiz': () => startQuiz(srs.prioritize(quizPool(), state.records, TV.today()).slice(0, state.settings.quizCount), state.settings.quizType),
+    'start-quiz': () => startQuiz(srs.quizOrder(quizPool(), state.records, state.seen, TV.today(), state.settings.quizCount), state.settings.quizType),
     'redo-quiz': () => startQuiz(TV.shuffle(qz.wrong.map(wordById).filter(Boolean)), qz.type),
     pick: (b) => pick(+b.dataset.i),
     next: nextQuestion,
@@ -655,7 +657,8 @@
       if (!confirmTwice(b, 'もう一度押すと消えます（元に戻せません）')) return;
       state.records = {};
       state.days = {};
-      store.save('records', 'days');
+      state.seen = {};
+      store.save('records', 'days', 'seen');
       settings();
       toast('学習記録と♦️を消しました。単語は残っています。');
     },

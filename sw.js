@@ -1,6 +1,6 @@
 // オフライン対応。ファイルを変更したら VERSION の数字を上げると、次回の起動時に更新される
 const PREFIX = 'toeic-vocab-';
-const VERSION = PREFIX + 'v5';
+const VERSION = PREFIX + 'v6';
 // 音声は容量が大きいので別に保存し、アプリの更新では消さない。音声を作り直したら js/app.js と合わせて数字を上げる
 const AUDIO = 'toeic-audio-v1';
 const FILES = [

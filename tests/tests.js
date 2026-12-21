@@ -87,6 +87,29 @@ test('内蔵の単語集：足りない単語だけを加え、編集した内�
   ok(!csv.wantsBuiltin([W({ word: 'negotiate', phrase: 'my own phrase' })], TV.BUILTIN_CSV));
   ok(!csv.wantsBuiltin([], TV.BUILTIN_CSV));
 });
+test('クイズの出題：同じ単語は5回以上あけ、全単語を回り、復習は約3割', () => {
+  const words = Array.from({ length: 100 }, (_, i) => W({ word: 'w' + i }));
+  const rec = Object.fromEntries(words.slice(0, 20).map((w) => [w.id, { box: 3, due: D }])); // 4択の正解では復習日が動かない語
+  const seen = {}, rounds = [];
+  for (let round = 1; round <= 12; round++) {
+    const q = srs.quizOrder(words, rec, seen, D, 10);
+    eq(q.length, 10);
+    for (const w of q) seen[w.id] = round;
+    rounds.push(q.map((w) => w.id));
+  }
+  for (let i = 0; i + 5 <= rounds.length; i++) eq(new Set(rounds.slice(i, i + 5).flat()).size, 50, `${i + 1}回目からの5回に重複`);
+  eq(new Set(rounds.flat()).size, 100, '12回で100語すべて');
+  eq(rounds[0].filter((id) => rec[id]).length, 3, '復習は3語');
+  eq(srs.quizOrder(words.slice(0, 4), rec, {}, D, 10).length, 4);
+  // 単語が少ない範囲では、復習の語でも順番どおりに回す
+  const few = words.slice(0, 20), s2 = {}, r2 = [];
+  for (let round = 1; round <= 4; round++) {
+    const q = srs.quizOrder(few, rec, s2, D, 10);
+    for (const w of q) s2[w.id] = round;
+    r2.push(q.map((w) => w.id));
+  }
+  eq([new Set([...r2[0], ...r2[1]]).size, new Set([...r2[2], ...r2[3]]).size], [20, 20]);
+});
 test('番号：4桁で表示する', () => {
   eq([TV.no(1), TV.no(800), TV.no(12345), TV.no(null)], ['0001', '0800', '12345', '']);
 });
