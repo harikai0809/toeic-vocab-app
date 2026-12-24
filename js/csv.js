@@ -140,7 +140,7 @@
     const days = { ...state.days };
     for (const [d, v] of Object.entries(data.days)) {
       const cur = days[d] || { count: 0, fresh: 0 };
-      days[d] = { count: Math.max(cur.count, v.count), fresh: Math.max(cur.fresh, v.fresh) };
+      days[d] = { ...cur, count: Math.max(cur.count, v.count), fresh: Math.max(cur.fresh, v.fresh) };
     }
 
     const seen = new Map();

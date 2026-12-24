@@ -63,8 +63,13 @@
     const day = { count: 0, fresh: 0, ...state.days[today] };
     day.count++;
     if (updatesSrs) {
-      if (TV.srs.isNew(state.records[id])) day.fresh++;
-      state.records[id] = TV.srs.grade(state.records[id], result, source, today);
+      const { isNew, isDue, isMastered, grade } = TV.srs;
+      const before = state.records[id];
+      const after = grade(before, result, source, today);
+      if (isNew(before)) day.fresh++;
+      else if (isDue(before, today) && !isDue(after, today)) day.review = (day.review || 0) + 1; // 今日の復習を1語すませた
+      if (!isMastered(before) && isMastered(after)) day.up = (day.up || 0) + 1; // 新しく「覚えた」になった
+      state.records[id] = after;
     }
     state.days[today] = day;
     save('records', 'days');

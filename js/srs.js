@@ -39,8 +39,8 @@
     } else if (r.due <= today) {
       // 復習日より前の正解では箱を上げない（同じ日に連打しても「覚えた」にしない）
       if (source === 'card') moveTo(Math.min(5, r.box + 1));
-      else if (r.box < QUIZ_MAX_BOX) moveTo(r.box + 1);
-      // 箱3以上の4択正解は動かさない。復習日を残し、カードでの確認を待つ
+      else moveTo(Math.max(r.box, Math.min(QUIZ_MAX_BOX, r.box + 1)));
+      // 箱3以上の4択正解は、箱を上げずに次の復習日だけを先へ送る（上げるのはカードの「わかった」だけ）
     }
     return r;
   }
@@ -87,7 +87,8 @@
     }
     due.sort((a, b) => state.records[a.id].box - state.records[b.id].box || (state.records[a.id].due < state.records[b.id].due ? -1 : 1));
     fresh.sort((a, b) => (a.no ?? Infinity) - (b.no ?? Infinity) || 0);
-    const quota = Math.max(0, state.settings.newPerDay - (state.days[today]?.fresh || 0));
+    const day = state.days[today] || {};
+    const quota = Math.max(0, state.settings.newPerDay + (day.bonus || 0) - (day.fresh || 0)); // bonus は「あと10語」で増やした分
     return { due, fresh: fresh.slice(0, quota) };
   }
 
@@ -114,6 +115,22 @@
     const studied = !!days[today]?.count;
     const won = studied && streak > 0 && streak % QUEST_DAYS === 0; // 今日で7日分に届いた
     return { diamonds, won, studied, filled: won ? QUEST_DAYS : streak % QUEST_DAYS, goal: QUEST_DAYS };
+  }
+
+  // 直近 n 日の日別記録（古い順）。学習しなかった日は0で埋める
+  function recent(days, today, n) {
+    return Array.from({ length: n }, (_, i) => {
+      const date = TV.addDays(today, i - n + 1);
+      return { date, count: days[date]?.count || 0, fresh: days[date]?.fresh || 0 };
+    });
+  }
+  // 今日の目標：残り（復習日が来た語＋今日の新しい語）と、今日すませた語数
+  function goal(state, today) {
+    const q = todayQueue(state, today);
+    const day = state.days[today] || {};
+    const done = (day.fresh || 0) + (day.review || 0);
+    const left = q.due.length + q.fresh.length;
+    return { due: q.due.length, fresh: q.fresh.length, done, left, total: done + left, complete: !left && done > 0 };
   }
 
   function summarize(words, records) {
@@ -144,5 +161,5 @@
       }));
   }
 
-  TV.srs = { INTERVAL, blank, grade, isNew, isDue, isMastered, isWeak, prioritize, quizOrder, todayQueue, streakDays, quest, summarize, byRange };
+  TV.srs = { INTERVAL, blank, grade, isNew, isDue, isMastered, isWeak, prioritize, quizOrder, todayQueue, streakDays, quest, recent, goal, summarize, byRange };
 })();

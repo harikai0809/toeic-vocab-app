@@ -62,43 +62,84 @@
   function home() {
     const today = TV.today();
     const s = srs.summarize(state.words, state.records);
-    const q = srs.todayQueue(state, today);
-    const n = q.due.length + q.fresh.length;
+    const g = srs.goal(state, today);
     const weak = state.words.filter((w) => srs.isWeak(state.records[w.id])).length;
     const need = Math.max(0, Math.ceil(GOAL * s.total - 1e-9) - s.mastered);
-    const done = state.days[today]?.count || 0;
+    const streak = srs.streakDays(state.days, today);
     const tq = todayQuiz();
 
     render(`
-      <header class="top"><h1>英単語マスター</h1><p class="streak"><b>${srs.streakDays(state.days, today)}</b>日連続</p></header>
-      <section class="today">
-        <h2>今日復習する単語</h2>
-        <p class="big"><b>${q.due.length}</b><span>語</span></p>
-        <p class="sub">はじめての単語 ${q.fresh.length}語 ／ 今日の回答 ${done}回</p>
-      </section>
+      <header class="top"><h1>英単語マスター</h1><p class="streak ${streak ? 'on' : ''}"><b>${streak}</b>日連続</p></header>
+      ${goalCard(g, today)}
+      ${dailyWord(today)}
       ${questCard(today)}
+      ${historyCard(today)}
       <section>
         <div class="row"><h2>定着率</h2><p class="rate"><b>${pct(s.rate)}</b>%</p></div>
         <div class="goalbar" role="img" aria-label="定着率${pct(s.rate)}%、目標95%"><i style="width:${s.rate * 100}%"></i><em><span>目標95%</span></em></div>
-        <p class="sub">${s.mastered} / ${s.total}語を覚えた。${s.total ? (need ? `目標まであと${need}語` : '目標を達成しています') : ''}</p>
+        <p class="legend"><span class="k m">覚えた ${s.mastered}</span><span class="k l">学習中 ${s.learning}</span><span class="k f">未学習 ${s.fresh}</span></p>
+        <p class="sub">${s.total ? (need ? `目標まであと${need}語。` : '目標を達成しています。') : ''}カードで「わかった」を押すと「覚えた」に進みます。</p>
       </section>
       <section>
         <h2>番号ごとの定着率</h2>
-        <p class="legend"><span class="k m">覚えた</span><span class="k l">学習中</span><span class="k f">未学習</span></p>
         <div class="ranges">${srs.byRange(state.words, state.records).map((r) => `
           <button data-act="range" data-from="${r.from ?? ''}" data-to="${r.to ?? ''}" ${r.from ? '' : 'disabled'}
             aria-label="${r.from ? `${TV.no(r.from)}〜${TV.no(r.to)}番` : '番号なし'} 定着率${pct(r.rate)}%">
             <span class="rname">${r.from ? `${TV.no(r.from)}–${TV.no(r.to)}` : '番号なし'}</span>
             <span class="stack"><i class="m" style="flex-grow:${r.mastered}"></i><i class="l" style="flex-grow:${r.learning}"></i><i class="f" style="flex-grow:${r.fresh}"></i></span>
-            <span class="rpct">${pct(r.rate)}%</span><span class="rnum">${r.mastered}/${r.total}</span>
+            <span class="rpct">${pct(r.rate)}%</span><span class="rnum">${r.mastered}/${r.total}</span><span class="chev" aria-hidden="true">›</span>
           </button>`).join('') || '<p class="sub">単語がまだありません。</p>'}</div>
         <p class="sub">範囲を押すと、その範囲だけをカードで学習できます。</p>
       </section>
       <div class="dock">
         ${weak ? `<button class="btn two" data-act="start-weak"><span>苦手</span><small>${weak}語</small></button>` : ''}
-        ${n ? `<button class="btn two" data-act="start-today"><span>カード</span><small>${n}語</small></button>` : ''}
+        ${g.left ? `<button class="btn two" data-act="start-today"><span>カード</span><small>${g.left}語</small></button>` : ''}
         <button class="btn primary two" data-act="quiz-today" ${tq.words.length ? '' : 'disabled'}><span>${tq.today ? '今日のクイズ' : 'クイズ'}</span><small>${tq.words.length}問</small></button>
       </div>`);
+  }
+
+  // 進み具合の輪。p は 0〜1
+  const ring = (p, inner, label) => {
+    const c = 2 * Math.PI * 34;
+    return `<div class="ring" role="img" aria-label="${label}"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34"/><circle class="v" cx="40" cy="40" r="34" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.min(1, p))}"/></svg><p>${inner}</p></div>`;
+  };
+  function goalCard(g, today) {
+    const day = state.days[today] || {};
+    const canAdd = !g.fresh && state.settings.newPerDay < 9999 && state.words.some((w) => srs.isNew(state.records[w.id]));
+    const title = g.complete ? '今日の目標を達成しました' : g.total ? '今日の目標' : '今日の分はありません';
+    return `<section class="box goal ${g.complete ? 'done' : ''}">
+        <div class="goalrow">
+          ${ring(g.total ? g.done / g.total : 0, g.complete ? '<b>✓</b>' : `<b>${g.left}</b><span>語</span>`, `今日の目標 ${g.total}語中${g.done}語完了`)}
+          <div><h2>${title}</h2>
+            <p class="sub">${g.complete ? `${g.done}語をすませました。` : `残り：復習 ${g.due}語 ／ 新規 ${g.fresh}語`}</p>
+            <p class="sub">今日の回答 ${day.count || 0}回${day.up ? `・覚えた単語 +${day.up}語` : ''}</p></div>
+        </div>
+        ${canAdd ? '<button class="btn wide" data-act="bonus">新しい単語をあと10語すすめる</button>' : ''}
+      </section>`;
+  }
+  // 今日の一語：日付で決まる1語を、開くたびに目に入るようにする
+  function dailyWord(today) {
+    const list = state.words.filter((w) => w.meaning);
+    if (!list.length) return '';
+    const n = [...today].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+    const w = list[n % list.length];
+    return `<section class="box wotd"><h2>今日の一語</h2>
+        <div class="headrow"><div>${enHead(w)}</div>${soundBtn(w.word)}</div>${jaHead(w)}
+        ${w.phrase ? `<div class="phrase">${soundBtn(w.phrase, 'フレーズの発音')}<p><span lang="en">${esc(w.phrase)}</span><small>${esc(w.phrase_ja)}</small></p></div>` : ''}
+      </section>`;
+  }
+  // 直近14日の回答数。棒を押すと、その日の内訳を下に表示する
+  const dayText = (d, today) => `${d.date === today ? '今日' : `${+d.date.slice(5, 7)}月${+d.date.slice(8)}日`}：回答 ${d.count}回・新しい単語 ${d.fresh}語`;
+  function historyCard(today) {
+    const h = srs.recent(state.days, today, 14);
+    const max = Math.max(10, ...h.map((d) => d.count));
+    const sum = (a) => a.reduce((t, d) => t + d.fresh, 0);
+    const now = sum(h.slice(7)), prev = sum(h.slice(0, 7));
+    return `<section class="box hist"><h2>学習の記録（14日間）</h2>
+        <div class="bars">${h.map((d, i) => `<button data-act="day" data-i="${i}" aria-pressed="${i === 13}" aria-label="${dayText(d, today)}"><i style="height:${(d.count / max) * 100}%"></i><span>${i === 13 ? '今日' : +d.date.slice(8)}</span></button>`).join('')}</div>
+        <p class="sub" id="dayinfo">${dayText(h[13], today)}</p>
+        <p class="sub">この7日間に新しく学んだ単語は<b>${now}語</b>です（その前の7日間は${prev}語）。</p>
+      </section>`;
   }
 
   // ホームからすぐ始めるクイズ：今日の分（復習＋新しい単語）から出す。今日の分が終わっていれば全体から出す
@@ -313,11 +354,15 @@
     card.missed = missed;
     render(`
       <header class="top"><h1>おつかれさまでした</h1></header>
-      ${questWon()}
+      ${questWon()}${goalNote()}
       <section class="tally"><p class="good"><b>${count('good')}</b>わかった</p><p class="fuzzy"><b>${count('fuzzy')}</b>あやしい</p><p class="bad"><b>${count('bad')}</b>わからない</p></section>
       ${missedList('あやしい・わからなかった単語', missed)}
-      <div class="dock">${missed.length ? `<button class="btn" data-act="redo-cards">この${missed.length}語をもう一度</button>` : ''}<button class="btn primary" data-act="tab" data-tab="home">ホームへ</button></div>`, { full: true });
+      <div class="dock">${missed.length ? `<button class="btn two" data-act="redo-cards"><span>やり直す</span><small>${missed.length}語</small></button>` : ''}<button class="btn primary" data-act="tab" data-tab="home">ホームへ</button></div>`, { full: true });
   }
+  const goalNote = () => {
+    const g = srs.goal(state, TV.today());
+    return g.complete ? '<section class="box"><p><b>今日の目標を達成しました。</b></p></section>' : g.left ? `<p class="sub">今日の目標まで残り${g.left}語</p>` : '';
+  };
   const missedList = (title, words) => words.length
     ? `<section><h2>${title}</h2><ul class="missed">${words.map((w) => `<li>${soundBtn(w.word, `${w.word}の発音`)}<b lang="en">${esc(w.word)}</b><span>${esc(w.meaning)}</span></li>`).join('')}</ul></section>` : '';
 
@@ -335,9 +380,10 @@
     updateCount();
   }
 
-  function startQuiz(words, type) {
+  // more は「次の問題」用に、続きの単語を選び直す関数（なければ続きは出さない）
+  function startQuiz(words, type, more = null) {
     const items = words.map((w) => ({ id: w.id, retry: false }));
-    qz = { type, items, total: items.length, asked: 0, right: 0, wrong: [], q: null, picked: null };
+    qz = { type, items, total: items.length, asked: 0, right: 0, wrong: [], q: null, picked: null, more };
     nextQuestion();
   }
   function nextQuestion() {
@@ -391,6 +437,7 @@
       else qz.wrong.push(q.id);
     }
     if (!ok) qz.items.splice(Math.min(3, qz.items.length), 0, { id: q.id, retry: true });
+    navigator.vibrate?.(ok ? 12 : [24, 50, 24]); // 対応している端末では、手応えで正誤を伝える
     quizView();
     if (state.settings.autoplay && qz.type !== 'en2ja' && qz.type !== 'listen') speech.speak(q.speak);
   }
@@ -401,12 +448,21 @@
     }
     qz.q = null;
     const missed = qz.wrong.map(wordById).filter(Boolean);
+    const rate = qz.right / qz.total;
+    qz.next = qz.more?.() || [];
+    const g = srs.goal(state, TV.today());
     render(`
-      <header class="top"><h1>クイズの結果</h1></header>
+      <header class="top"><h1>クイズの結果</h1><button class="ghost" data-act="tab" data-tab="home">ホームへ</button></header>
       ${questWon()}
-      <section class="score"><p class="big"><b>${qz.right}</b><span>/ ${qz.total}問正解</span></p><p class="sub">正答率 ${pct(qz.right / qz.total)}%（再出題は含みません）</p></section>
-      ${missedList('間違えた単語', missed) || '<section><p>全問正解です。</p></section>'}
-      <div class="dock">${missed.length ? `<button class="btn" data-act="redo-quiz">間違えた${missed.length}語をもう一度</button>` : ''}<button class="btn primary" data-act="tab" data-tab="home">ホームへ</button></div>`, { full: true });
+      <section class="box score">
+        ${ring(rate, `<b>${pct(rate)}</b><span>%</span>`, `正答率${pct(rate)}%`)}
+        <div><h2>${rate === 1 ? '全問正解です' : rate >= 0.8 ? 'よくできました' : '間違いを確認しましょう'}</h2>
+          <p class="sub">${qz.total}問中${qz.right}問正解</p>
+          <p class="sub">${g.complete ? '今日の目標を達成しました。' : g.left ? `今日の目標まで残り${g.left}語` : ''}</p></div>
+      </section>
+      ${missedList('間違えた単語', missed)}
+      <div class="dock">${missed.length ? `<button class="btn two" data-act="redo-quiz"><span>やり直す</span><small>間違えた${missed.length}語</small></button>` : ''}
+        ${qz.next.length ? `<button class="btn primary" data-act="quiz-more">次の${qz.next.length}問へ</button>` : '<button class="btn primary" data-act="tab" data-tab="home">ホームへ</button>'}</div>`, { full: true });
   }
 
   // ───── 単語一覧 ─────
@@ -554,7 +610,7 @@
     if (own) {
       const n = audioUrls(accent).length;
       return `${select}<p class="sub">内蔵の音声がない単語は、端末の声で読みます。</p>
-        ${n && 'caches' in window ? `<button class="btn wide" data-act="save-audio">${country}英語の音声を保存（${n}件・約${Math.max(1, Math.round(n * 0.011))}MB）</button><p class="sub">保存しておくと、電波のない場所でも同じ声で聞けます。</p>` : ''}`;
+        ${n && 'caches' in window ? `<button class="btn wide" data-act="save-audio">音声を保存（約${Math.max(1, Math.round(n * 0.011))}MB）</button><p class="sub">保存しておくと、電波のない場所でも同じ声で聞けます。</p>` : ''}`;
     }
     return `${!voice ? '<p class="sub">英語の音声を準備中です。再生されない場合は、端末の設定で英語の音声を追加してください。</p>' : speech.hasAccent(accent) ? '' : `<p class="sub">この端末には${country}英語の音声がないため、ほかの英語の声で代用します。</p>`}${select}
       ${!voice || speech.isSmooth(voice) ? '' : `<p class="note">この声は簡易版のため、機械的に聞こえます。${name ? '「内蔵」の声を選ぶと滑らかになります。' : '滑らかな内蔵の声は、アメリカとイギリスで使えます。'}</p>`}`;
@@ -623,7 +679,20 @@
     },
     'quiz-today': () => {
       const t = todayQuiz();
-      startQuiz(t.words, t.type);
+      startQuiz(t.words, t.type, () => todayQuiz().words);
+    },
+    bonus: () => {
+      const today = TV.today();
+      const day = { count: 0, fresh: 0, ...state.days[today] };
+      day.bonus = (day.bonus || 0) + 10;
+      state.days[today] = day;
+      store.save('days');
+      home();
+    },
+    day: (b) => {
+      const today = TV.today();
+      for (const x of b.parentElement.children) x.setAttribute('aria-pressed', x === b);
+      $('#dayinfo').textContent = dayText(srs.recent(state.days, today, 14)[+b.dataset.i], today);
     },
     'start-weak': () => startCards(srs.prioritize(state.words.filter((w) => srs.isWeak(state.records[w.id])), state.records, TV.today())),
     range: (b) => {
@@ -636,7 +705,11 @@
     grade: (b) => gradeCard(b.dataset.g),
     undo,
     quit: () => go(tab),
-    'start-quiz': () => startQuiz(srs.quizOrder(quizPool(), state.records, state.seen, TV.today(), state.settings.quizCount), state.settings.quizType),
+    'start-quiz': () => {
+      const more = () => srs.quizOrder(quizPool(), state.records, state.seen, TV.today(), state.settings.quizCount);
+      startQuiz(more(), state.settings.quizType, more);
+    },
+    'quiz-more': () => startQuiz(qz.next, qz.type, qz.more),
     'redo-quiz': () => startQuiz(TV.shuffle(qz.wrong.map(wordById).filter(Boolean)), qz.type),
     pick: (b) => pick(+b.dataset.i),
     next: nextQuestion,

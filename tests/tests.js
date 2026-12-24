@@ -33,10 +33,24 @@ test('復習日ごとに正解すると箱1→5へ進み、以後は21日間隔'
   for (let i = 0; i < 5; i++) { day = r.due; r = srs.grade(r, 'good', 'card', day); boxes.push(r.box); }
   eq(boxes, [2, 3, 4, 5, 5]); eq(r.due, TV.addDays(day, 21));
 });
-test('4択の正解だけでは「覚えた」にならず、復習日も延びない', () => {
+test('4択の正解だけでは「覚えた」にならないが、復習日は先へ進む', () => {
   let r = { ...srs.blank(), box: 3, due: D };
   r = srs.grade(r, 'good', 'quiz', D);
-  eq([r.box, r.due, srs.isMastered(r)], [3, D, false]);
+  eq([r.box, r.due, srs.isMastered(r)], [3, TV.addDays(D, 3), false]);
+  r = srs.grade({ ...srs.blank(), box: 4, due: D }, 'good', 'quiz', D);
+  eq([r.box, r.due], [4, TV.addDays(D, 7)]);
+  r = srs.grade({ ...srs.blank(), box: 3, due: TV.addDays(D, 2) }, 'good', 'quiz', D);
+  eq(r.due, TV.addDays(D, 2), '復習日より前の正解では動かない');
+});
+test('今日の目標：すませた語数と残りを数え、「あと10語」で新しい単語が増える', () => {
+  const words = Array.from({ length: 30 }, (_, i) => W({ word: 'g' + i, no: i + 1 }));
+  const st = newState(words, { g0: { box: 2, due: D }, g1: { box: 3, due: D } }, { [D]: { count: 9, fresh: 5, review: 2 } });
+  st.settings.newPerDay = 5;
+  eq(srs.goal(st, D), { due: 2, fresh: 0, done: 7, left: 2, total: 9, complete: false });
+  st.days[D].bonus = 10;
+  eq(srs.goal(st, D).fresh, 10);
+  eq(srs.goal(newState(words.slice(0, 2), { g0: { box: 4, due: '2099-01-01' }, g1: { box: 4, due: '2099-01-01' } }, { [D]: { count: 2, fresh: 2 } }), D).complete, true);
+  eq(srs.recent({ [D]: { count: 4, fresh: 1 } }, D, 3).map((d) => d.count), [0, 0, 4]);
 });
 test('今日の学習：復習を弱い箱から出し、新規は上限まで番号順', () => {
   const words = [W({ word: 'a', no: 9 }), W({ word: 'b', no: 2 }), W({ word: 'c' }), W({ word: 'd' }), W({ word: 'e' })];
@@ -62,19 +76,19 @@ test('7日連続クエスト：7日ごとに♦️1個、途切れても獲得�
   eq(q({ ...run(back(20), 7), ...run(back(1), 2) }), [1, 2, false]); // 途切れたあと
   eq(q({ ...run(back(9), 3), ...run(back(5), 4) }), [0, 0, false]); // 3日＋4日は合算しない
 });
-test('内蔵の単語集：1000語を読め、番号と単語に重複がない', () => {
+test('内蔵の単語集：1200語を読め、番号と単語に重複がない', () => {
   const { items, skipped } = csv.readWords(TV.BUILTIN_CSV);
-  eq([items.length, skipped.length, new Set(items.map((i) => TV.lc(i.fields.word))).size], [1000, 0, 1000]);
+  eq([items.length, skipped.length, new Set(items.map((i) => TV.lc(i.fields.word))).size], [1200, 0, 1200]);
   ok(items.every((i, n) => i.fields.no === n + 1 && i.fields.meaning && i.fields.phrase), '番号・意味・例文');
 });
-test('内蔵の単語集：サンプルだけの端末は1000語になり、学習記録が残る', () => {
+test('内蔵の単語集：サンプルだけの端末は1200語になり、学習記録が残る', () => {
   const words = TV.sampleWords();
   const id = (t) => words.find((w) => w.word === t).id;
   const rec = { [id('negotiate')]: { box: 4 }, [id('budget')]: { box: 1 } };
   ok(csv.wantsBuiltin(words, TV.BUILTIN_CSV));
   const r = csv.mergeBuiltin(words, rec, TV.BUILTIN_CSV).words;
   const n = r.filter((w) => w.word === 'negotiate');
-  eq([r.length, n.length, n[0].id, n[0].note !== 'サンプル'], [1001, 1, id('negotiate'), true]);
+  eq([r.length, n.length, n[0].id, n[0].note !== 'サンプル'], [1201, 1, id('negotiate'), true]);
   eq(r.filter((w) => w.no == null).map((w) => w.word), ['budget']);
   ok(!r.some((w) => w.sample));
 });
@@ -83,7 +97,7 @@ test('内蔵の単語集：足りない単語だけを加え、編集した内�
   first[0].meaning = '自分の訳';
   ok(csv.wantsBuiltin(first, TV.BUILTIN_CSV));
   const r = csv.mergeBuiltin(first, {}, TV.BUILTIN_CSV);
-  eq([r.added, r.words.length, r.words[0].meaning], [200, 1000, '自分の訳']);
+  eq([r.added, r.words.length, r.words[0].meaning], [400, 1200, '自分の訳']);
   ok(!csv.wantsBuiltin([W({ word: 'negotiate', phrase: 'my own phrase' })], TV.BUILTIN_CSV));
   ok(!csv.wantsBuiltin([], TV.BUILTIN_CSV));
 });
